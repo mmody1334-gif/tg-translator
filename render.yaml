@@ -13,4 +13,4 @@ services:
       - key: TG_SESSION
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: auto
