@@ -5,7 +5,7 @@ import hmac
 import os
 import time
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -283,6 +283,37 @@ async def tg_logout(x_admin: str | None = Header(None)):
     check_admin(x_admin)
     await ACCOUNT.logout()
     return {"ok": True}
+
+
+@app.get("/api/export")
+async def export_raw(channel: str, from_ts: str = "", after_id: int = 0, limit: int = 2000,
+                     x_admin: str | None = Header(None)):
+    """Untranslated messages of a chat read through the linked account (admin only), oldest first."""
+    check_admin(x_admin)
+    if not ACCOUNT.ready:
+        raise HTTPException(400, "حساب تيليجرام غير مربوط.")
+    try:
+        name = normalize_channel(channel)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    start = datetime.fromisoformat(from_ts) if from_ts else None
+    if start and start.tzinfo is None:
+        start = start.replace(tzinfo=timezone.utc)
+    since = start.astimezone(timezone.utc).date() if start else None
+    out, title = [], ""
+    async for info, posts in ACCOUNT.iter_chat(name, None, since):
+        title = info.title
+        for p in posts:
+            if p.id <= after_id:
+                continue
+            if start and datetime.fromisoformat(p.date) < start:
+                continue
+            out.append({"id": p.id, "date": p.date, "author": p.author, "text": p.text,
+                        "photos": len(p.images), "video": p.has_video, "file": p.has_file, "url": p.url})
+        if len(out) >= limit or any(p.id <= after_id for p in posts):
+            break
+    out.sort(key=lambda x: x["id"])
+    return {"channel": name, "title": title, "count": len(out), "messages": out[:limit]}
 
 
 @app.get("/api/config")
