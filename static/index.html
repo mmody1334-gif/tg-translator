@@ -249,6 +249,7 @@ $("#go").onclick = async () => {
 
 $("#stop").onclick = () => jobId && fetch(`/api/jobs/${jobId}/cancel`, {method:"POST"});
 
+let pollFails = 0;
 async function poll(){
   clearTimeout(timer);
   try{
@@ -263,7 +264,14 @@ async function poll(){
     if (d.status === "cancelled"){ setStatus(`⏹️ توقفت — تمت ترجمة ${posts.length} منشور`, true); return; }
     if (d.status === "error"){ setStatus(`❌ ${d.error}` + (posts.length ? ` — تمت ترجمة ${posts.length} قبل الخطأ` : ""), true, true); return; }
     setStatus(posts.length ? `جاري الترجمة… ${posts.length} منشور حتى الآن${engine}` : "جاري قراءة القناة…", false);
-  }catch(err){ setStatus("❌ " + err.message, true, true); return; }
+  }catch(err){
+    if (err instanceof TypeError && (pollFails = (pollFails||0) + 1) <= 60){  // network blip (phone sleep, weak signal): keep trying
+      setStatus("انقطع الاتصال لحظة، أعيد المحاولة…", false);
+      timer = setTimeout(poll, 3000); return;
+    }
+    setStatus("❌ " + err.message, true, true); return;
+  }
+  pollFails = 0;
   timer = setTimeout(poll, 2000);
 }
 
