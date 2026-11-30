@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مترجم قنوات تيليجرام</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0f1620; --panel:#17212d; --line:#253344; --text:#e7edf3; --muted:#8a9bb0;
+    --accent:#3aa0f0; --accent2:#2b7fc2; --ok:#3ccf91; --warn:#f0b43a; --err:#f06a5a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;line-height:1.7}
+  .wrap{max-width:860px;margin:auto;padding:16px}
+  header{display:flex;align-items:center;gap:10px;margin:6px 0 16px}
+  header .logo{width:40px;height:40px;border-radius:12px;background:var(--accent);display:grid;place-items:center;font-size:22px}
+  header h1{font-size:20px;margin:0}
+  header p{margin:0;color:var(--muted);font-size:13px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+  label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
+  input[type=text],input[type=password],input[type=number],select{
+    width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);
+    border-radius:10px;padding:11px 12px;font:inherit;font-size:15px}
+  input:focus,select:focus{outline:2px solid var(--accent);border-color:transparent}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .row>*{flex:1 1 140px}
+  .seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}
+  .seg button{flex:1;border:0;background:none;color:var(--muted);padding:8px;border-radius:8px;font:inherit;cursor:pointer}
+  .seg button.on{background:var(--accent);color:#fff}
+  .check{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text);margin-top:12px;cursor:pointer}
+  .check input{width:18px;height:18px;accent-color:var(--accent)}
+  .btn{border:0;border-radius:10px;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer;background:var(--accent);color:#fff}
+  .btn:hover{background:var(--accent2)}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text);font-weight:500}
+  .btn:disabled{opacity:.5;cursor:default}
+  details{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+  summary{cursor:pointer;color:var(--muted);font-size:14px}
+  .hint{font-size:12px;color:var(--muted);margin-top:4px}
+  .hint a{color:var(--accent)}
+  #status{margin-top:14px;display:none}
+  .bar{height:6px;background:var(--bg);border-radius:6px;overflow:hidden;margin-top:8px}
+  .bar i{display:block;height:100%;width:30%;background:var(--accent);border-radius:6px;animation:slide 1.2s infinite ease-in-out}
+  @keyframes slide{0%{transform:translateX(120%)}100%{transform:translateX(-340%)}}
+  .done .bar i{animation:none;width:100%;background:var(--ok)}
+  .msg{font-size:14px}
+  .warn{color:var(--warn);font-size:13px}
+  .err{color:var(--err)}
+  .chan{display:flex;gap:12px;align-items:center;margin-top:14px}
+  .chan img{width:52px;height:52px;border-radius:50%;object-fit:cover}
+  .chan h2{margin:0;font-size:17px}
+  .chan small{color:var(--muted)}
+  .tools{display:none;gap:8px;flex-wrap:wrap;margin:14px 0 4px;align-items:center}
+  .tools input{flex:1 1 180px}
+  .post{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
+  .post .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+  .post .meta a{color:var(--muted)}
+  .tr{white-space:pre-wrap;font-size:15.5px;margin-top:6px;unicode-bidi:plaintext}
+  .orig{white-space:pre-wrap;font-size:13.5px;color:var(--muted);border-inline-start:3px solid var(--line);padding-inline-start:10px;margin-top:8px;unicode-bidi:plaintext}
+  body.hide-orig .orig{display:none}
+  .imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-top:8px}
+  .img{background:var(--bg);border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+  .img img{width:100%;max-height:340px;object-fit:contain;display:block;background:#000;cursor:zoom-in}
+  .img .ocr{padding:8px 10px;font-size:13.5px;white-space:pre-wrap;unicode-bidi:plaintext}
+  .img .ocr b{color:var(--accent);font-size:12px;display:block}
+  .tag{display:inline-block;font-size:11px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:0 6px;margin-inline-start:4px}
+  .empty{text-align:center;color:var(--muted);padding:30px 0}
+  #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;place-items:center;z-index:9;cursor:zoom-out}
+  #lightbox img{max-width:96vw;max-height:94vh}
+</style>
+</head>
+<body class="">
+<div class="wrap">
+  <header>
+    <div class="logo">✈️</div>
+    <div>
+      <h1>مترجم قنوات تيليجرام</h1>
+      <p>الصق رابط قناة عامة وتُترجم كاملة — النصوص والصور</p>
+    </div>
+  </header>
+
+  <div class="card">
+    <label for="channel">رابط القناة أو اسمها</label>
+    <input id="channel" type="text" dir="ltr" placeholder="https://t.me/durov" autocomplete="off">
+
+    <div class="row">
+      <div>
+        <label>الترجمة إلى</label>
+        <div class="seg" id="lang">
+          <button data-v="ar" class="on">العربية</button>
+          <button data-v="en">English</button>
+        </div>
+      </div>
+      <div>
+        <label for="max">عدد المنشورات</label>
+        <select id="max">
+          <option value="0">الكل</option>
+          <option value="50">آخر 50</option>
+          <option value="200">آخر 200</option>
+          <option value="1000">آخر 1000</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="since">من تاريخ (اختياري) — لليوم</label>
+        <input id="since" type="date" dir="ltr">
+        <div class="hint">يترجم من هذا التاريخ إلى اليوم فقط، ويوقف قبل المنشورات الأقدم، فيوفر من الحد المجاني.</div>
+      </div>
+    </div>
+
+    <label class="check"><input type="checkbox" id="ocr" checked> قراءة النص داخل الصور وترجمته</label>
+
+    <details id="settings">
+      <summary>⚙️ الإعدادات (مفتاح Gemini)</summary>
+      <div style="margin-top:10px">
+        <label for="key">مفتاح Gemini API</label>
+        <input id="key" type="password" dir="ltr" placeholder="AIza..." autocomplete="off">
+        <div class="hint">مجاني من <a href="https://aistudio.google.com/apikey" target="_blank">Google AI Studio</a>. يُحفظ في جهازك فقط. ضروري لقراءة الصور، ويعطي ترجمة أفضل للنصوص. <span id="srvkey"></span></div>
+        <div class="row">
+          <div>
+            <label for="engine">محرك ترجمة النصوص</label>
+            <select id="engine">
+              <option value="auto">تلقائي (Gemini لو فيه مفتاح)</option>
+              <option value="gemini">Gemini — أدق</option>
+              <option value="google">Google Translate — أسرع، بدون مفتاح</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <div class="row">
+      <button class="btn" id="go">ابدأ الترجمة</button>
+    </div>
+
+    <div id="status">
+      <div class="msg" id="msg"></div>
+      <div class="bar"><i></i></div>
+      <div class="warn" id="warns"></div>
+      <div class="row" style="margin-top:8px"><button class="btn ghost" id="stop">إيقاف</button></div>
+    </div>
+  </div>
+
+  <div class="chan" id="chan"></div>
+
+  <div class="tools" id="tools">
+    <input id="q" type="text" placeholder="🔎 بحث في المنشورات">
+    <button class="btn ghost" id="toggleOrig">إخفاء الأصل</button>
+    <button class="btn ghost" id="order">الأقدم أولًا</button>
+    <select id="exp" style="flex:0 0 auto;width:auto">
+      <option value="">⬇️ تصدير</option>
+      <option value="html">صفحة HTML</option>
+      <option value="txt">ملف نصي TXT</option>
+      <option value="json">JSON</option>
+    </select>
+  </div>
+
+  <div id="list"></div>
+</div>
+<div id="lightbox"><img alt=""></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => (s||"").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener" style="color:var(--accent)">$1</a>');
+
+let lang = "ar", jobId = null, posts = [], info = {}, timer = null, oldestFirst = false;
+
+try { $("#key").value = localStorage.getItem("gemini_key") || ""; } catch(e){}
+try { const c = localStorage.getItem("last_channel"); if (c) $("#channel").value = c; } catch(e){}
+if (!$("#key").value) $("#settings").open = true;
+
+fetch("/api/config").then(r=>r.json()).then(c=>{
+  if (c.server_has_gemini_key){ $("#srvkey").textContent = "✓ السيرفر عنده مفتاح جاهز، تقدر تتركه فاضي."; $("#settings").open = false; }
+});
+
+$("#lang").onclick = e => {
+  const b = e.target.closest("button"); if(!b) return;
+  lang = b.dataset.v;
+  $("#lang").querySelectorAll("button").forEach(x => x.classList.toggle("on", x===b));
+};
+
+$("#go").onclick = async () => {
+  const channel = $("#channel").value.trim();
+  if (!channel) return $("#channel").focus();
+  const key = $("#key").value.trim();
+  try { localStorage.setItem("gemini_key", key); localStorage.setItem("last_channel", channel); } catch(e){}
+  posts = []; info = {}; render(); $("#chan").innerHTML = "";
+  setStatus("جاري قراءة القناة…", false);
+  $("#go").disabled = true;
+  try{
+    const r = await fetch("/api/jobs", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({channel, lang, ocr: $("#ocr").checked, max_posts: +$("#max").value, since: $("#since").value || null,
+                            gemini_key: key, text_engine: $("#engine").value})});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || "خطأ");
+    jobId = d.id; poll();
+  }catch(err){ setStatus("❌ " + err.message, true, true); $("#go").disabled = false; }
+};
+
+$("#stop").onclick = () => jobId && fetch(`/api/jobs/${jobId}/cancel`, {method:"POST"});
+
+async function poll(){
+  clearTimeout(timer);
+  try{
+    const r = await fetch(`/api/jobs/${jobId}?since=${posts.length}`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail);
+    if (d.posts.length){ posts.push(...d.posts); render(); }
+    if (d.info && d.info.title && !info.title){ info = d.info; showChannel(); }
+    $("#warns").textContent = (d.warnings||[]).join(" • ");
+    const engine = d.engine ? ` (${d.engine === "gemini" ? "Gemini" : "Google"})` : "";
+    if (d.status === "done"){ setStatus(`✅ تمت ترجمة ${posts.length} منشور${engine}`, true); return; }
+    if (d.status === "cancelled"){ setStatus(`⏹️ توقفت — تمت ترجمة ${posts.length} منشور`, true); return; }
+    if (d.status === "error"){ setStatus(`❌ ${d.error}` + (posts.length ? ` — تمت ترجمة ${posts.length} قبل الخطأ` : ""), true, true); return; }
+    setStatus(posts.length ? `جاري الترجمة… ${posts.length} منشور حتى الآن${engine}` : "جاري قراءة القناة…", false);
+  }catch(err){ setStatus("❌ " + err.message, true, true); return; }
+  timer = setTimeout(poll, 2000);
+}
+
+function setStatus(text, finished, error){
+  $("#status").style.display = "block";
+  $("#msg").innerHTML = `<span class="${error?'err':''}">${esc(text)}</span>`;
+  $("#status").classList.toggle("done", finished && !error);
+  $("#stop").style.display = finished ? "none" : "";
+  $(".bar").style.display = error ? "none" : "";
+  if (finished) $("#go").disabled = false;
+}
+
+function showChannel(){
+  $("#chan").innerHTML = `${info.photo ? `<img src="${esc(info.photo)}" referrerpolicy="no-referrer" alt="">` : ""}
+    <div><h2>${esc(info.title)}</h2><small>@${esc(info.username)}${info.subscribers ? " · " + esc(info.subscribers) + " مشترك" : ""}</small></div>`;
+}
+
+function fmtDate(s){
+  if (!s) return "";
+  try { return new Date(s).toLocaleString(lang === "ar" ? "ar" : "en-GB", {dateStyle:"medium", timeStyle:"short"}); } catch(e){ return s; }
+}
+
+function postHTML(p){
+  const imgs = (p.images_tr||[]).map(im => `
+    <div class="img">
+      <img src="${esc(im.url)}" loading="lazy" referrerpolicy="no-referrer" alt="">
+      ${im.text_tr ? `<div class="ocr"><b>📝 النص في الصورة</b>${linkify(im.text_tr)}<div class="orig">${esc(im.text)}</div></div>` : ""}
+    </div>`).join("");
+  const tags = (p.has_video ? '<span class="tag">🎬 فيديو</span>' : "") + (p.has_file ? '<span class="tag">📎 ملف</span>' : "");
+  return `<div class="post">
+    <div class="meta"><span>${esc(fmtDate(p.date))}${tags}</span><a href="${esc(p.url)}" target="_blank">#${p.id} ↗</a></div>
+    ${p.text ? `<div class="tr">${linkify(p.text_tr || p.text)}</div>${p.text_tr && p.text_tr !== p.text ? `<div class="orig">${esc(p.text)}</div>` : ""}` : ""}
+    ${imgs ? `<div class="imgs">${imgs}</div>` : ""}
+  </div>`;
+}
+
+function visible(){
+  const q = $("#q").value.trim().toLowerCase();
+  let list = posts;
+  if (q) list = list.filter(p => [p.text, p.text_tr, ...(p.images_tr||[]).flatMap(i=>[i.text,i.text_tr])].join(" ").toLowerCase().includes(q));
+  return oldestFirst ? [...list].sort((a,b)=>a.id-b.id) : [...list].sort((a,b)=>b.id-a.id);
+}
+
+function render(){
+  $("#tools").style.display = posts.length ? "flex" : "none";
+  const list = visible();
+  $("#list").innerHTML = list.length ? list.map(postHTML).join("") : (posts.length ? '<div class="empty">لا نتائج</div>' : "");
+}
+
+$("#q").oninput = render;
+$("#toggleOrig").onclick = () => {
+  document.body.classList.toggle("hide-orig");
+  $("#toggleOrig").textContent = document.body.classList.contains("hide-orig") ? "إظهار الأصل" : "إخفاء الأصل";
+};
+$("#order").onclick = () => { oldestFirst = !oldestFirst; $("#order").textContent = oldestFirst ? "الأحدث أولًا" : "الأقدم أولًا"; render(); };
+$("#list").onclick = e => { if (e.target.matches(".img img")){ $("#lightbox img").src = e.target.src; $("#lightbox").style.display = "grid"; } };
+$("#lightbox").onclick = () => $("#lightbox").style.display = "none";
+
+$("#exp").onchange = () => {
+  const t = $("#exp").value; $("#exp").value = ""; if (!t) return;
+  const name = `${info.username || "channel"}-${lang}`;
+  const list = [...posts].sort((a,b)=>a.id-b.id);
+  let blob;
+  if (t === "json") blob = new Blob([JSON.stringify({channel: info, lang, posts: list}, null, 2)], {type:"application/json"});
+  if (t === "txt") blob = new Blob([list.map(p => {
+    let s = `#${p.id} | ${p.date} | ${p.url}\n${p.text_tr || p.text || ""}`;
+    (p.images_tr||[]).forEach((im,i) => { if (im.text_tr) s += `\n[صورة ${i+1}] ${im.text_tr}`; });
+    return s;
+  }).join("\n\n────────────\n\n")], {type:"text/plain;charset=utf-8"});
+  if (t === "html"){
+    const css = [...document.styleSheets].flatMap(s => { try { return [...s.cssRules].map(r=>r.cssText); } catch(e){ return []; } }).join("\n");
+    blob = new Blob([`<!DOCTYPE html><html lang="${lang}" dir="${lang==='ar'?'rtl':'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(info.title||name)}</title><style>${css}</style></head><body><div class="wrap"><div class="chan">${$("#chan").innerHTML}</div>${list.map(postHTML).join("")}</div></body></html>`], {type:"text/html"});
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${name}.${t}`; a.click();
+};
+
+$("#channel").addEventListener("keydown", e => { if (e.key === "Enter") $("#go").click(); });
+</script>
+</body>
+</html>
