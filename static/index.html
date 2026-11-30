@@ -162,6 +162,7 @@
                 <div id="twofabox" style="display:none"><label>كلمة مرور التحقق بخطوتين</label><input id="twofa" type="password" dir="ltr"></div>
               </div>
               <div class="row"><button class="btn ghost" id="signin">تسجيل الدخول</button></div>
+              <div class="row"><button class="btn ghost" id="resend" style="display:none;font-size:13px"></button></div>
             </div>
           </div>
 
@@ -359,10 +360,18 @@ async function tgRefresh(){
 tgRefresh();
 $("#sendcode").onclick = async () => {
   try{
-    await tgapi("/api/tg/send_code", {api_id: +$("#apiid").value.trim(), api_hash: $("#apihash").value.trim(), phone: $("#phone").value.trim()});
-    $("#codebox").style.display = ""; tgmsg("✓ أُرسل الكود إلى تطبيق تيليجرام عندك.");
+    const d = await tgapi("/api/tg/send_code", {api_id: +$("#apiid").value.trim(), api_hash: $("#apihash").value.trim(), phone: $("#phone").value.trim()});
+    $("#codebox").style.display = ""; showSent(d);
     try { localStorage.setItem("admin_pw", $("#adminpw").value); } catch(e){}
   }catch(e){ tgmsg("❌ " + e.message, true); }
+};
+function showSent(d){
+  tgmsg("✓ أُرسل الكود " + (d.where ? "← " + d.where : ""));
+  $("#resend").style.display = d.next ? "" : "none";
+  $("#resend").textContent = d.next ? "ما وصل؟ أعد الإرسال ← " + d.next : "";
+}
+$("#resend").onclick = async () => {
+  try { showSent(await tgapi("/api/tg/resend")); } catch(e){ tgmsg("❌ " + e.message, true); }
 };
 $("#signin").onclick = async () => {
   try{
