@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import os
 import time
 import uuid
@@ -8,29 +9,54 @@ from datetime import date
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .scraper import HEADERS, iter_channel, normalize_channel
+from .scraper import HEADERS, NoPreview, iter_channel, normalize_channel
+from .tg_account import ACCOUNT
 from .translator import LANGS, Gemini, GoogleFree, read_images_cached, translate_texts_cached
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 MAX_JOBS = 30
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
+
+NO_PREVIEW_MSG = {
+    "group": "هذا الرابط لمجموعة وليس قناة — المجموعات تحتاج تسجيل دخول بحساب تيليجرام (⚙️ الإعدادات).",
+    "no_preview": "القناة قافلة المعاينة العامة — تحتاج تسجيل دخول بحساب تيليجرام (⚙️ الإعدادات).",
+    "not_found": "القناة غير موجودة أو خاصة.",
+}
 
 app = FastAPI(title="Telegram Channel Translator")
 JOBS: dict[str, dict] = {}
+
+
+@app.on_event("startup")
+async def _startup():
+    try:
+        await ACCOUNT.start()
+    except Exception as e:  # noqa: BLE001
+        print("Telegram account not started:", e)
+
+
+def check_admin(pw: str | None) -> None:
+    if not ADMIN_PASSWORD:
+        raise HTTPException(403, "لازم تضيف ADMIN_PASSWORD في إعدادات السيرفر (Environment) قبل ربط حساب تيليجرام.")
+    if not pw or not hmac.compare_digest(pw, ADMIN_PASSWORD):
+        raise HTTPException(401, "كلمة مرور المدير غير صحيحة.")
 
 
 class JobIn(BaseModel):
     channel: str
     lang: str = Field("ar", pattern="^(ar|en)$")
     ocr: bool = True
-    max_posts: int = Field(0, ge=0, le=100000)  # 0 = whole channel
+    max_posts: int = Field(0, ge=0, le=100000)  # 0 = everything
     since: date | None = None  # only posts from this day until today
     gemini_key: str = ""
     text_engine: str = Field("auto", pattern="^(auto|gemini|google)$")
+    source: str = Field("auto", pattern="^(auto|web|account)$")
+    admin_password: str = ""
 
 
 async def run_job(job: dict, req: JobIn) -> None:
@@ -44,7 +70,42 @@ async def run_job(job: dict, req: JobIn) -> None:
         text_engine = gemini if (req.text_engine == "gemini" or (req.text_engine == "auto" and gemini)) else GoogleFree(client)
         job["engine"] = text_engine.name
 
-        async for info, posts in iter_channel(job["channel"], req.max_posts or None, client, req.since):
+        def use_account():
+            if not ACCOUNT.ready:
+                raise RuntimeError("حساب تيليجرام غير مربوط. اربطه من ⚙️ الإعدادات.")
+            job["source"] = "account"
+            return ACCOUNT.iter_chat(job["channel"], req.max_posts or None, req.since)
+
+        async def web_fetch(url: str) -> bytes:
+            r = await client.get(url, timeout=60)
+            r.raise_for_status()
+            return r.content
+
+        async def account_fetch(url: str) -> bytes | None:
+            _, _, _, chat, mid = url.split("/", 4)
+            return await ACCOUNT.media(chat, int(mid))
+
+        if req.source == "account":
+            pages = use_account()
+        else:
+            pages = iter_channel(job["channel"], req.max_posts or None, client, req.since)
+            job["source"] = "web"
+
+        first = True
+        while True:
+            try:
+                info, posts = await pages.__anext__()
+            except StopAsyncIteration:
+                break
+            except NoPreview as e:
+                if not first:
+                    break
+                if req.source == "auto" and ACCOUNT.ready:
+                    check_admin(req.admin_password)
+                    pages = use_account()
+                    continue
+                raise RuntimeError(NO_PREVIEW_MSG.get(str(e), str(e)))
+            first = False
             if job["cancel"]:
                 break
             job["info"] = info.__dict__
@@ -58,7 +119,8 @@ async def run_job(job: dict, req: JobIn) -> None:
             if req.ocr and gemini:
                 urls = [u for p in posts for u in p.images]
                 if urls:
-                    res = await read_images_cached(gemini, client, urls, req.lang)
+                    fetch = account_fetch if job["source"] == "account" else web_fetch
+                    res = await read_images_cached(gemini, fetch, urls, req.lang)
                     k = 0
                     for p in posts:
                         for u in p.images:
@@ -79,9 +141,12 @@ async def job_wrapper(job: dict, req: JobIn) -> None:
         job["status"] = "cancelled" if job["cancel"] else "done"
         if not job["posts"] and job["status"] == "done":
             job["warnings"].append("ما فيه منشورات في هذي الفترة.")
+    except HTTPException as e:
+        job["status"] = "error"
+        job["error"] = e.detail
     except Exception as e:  # noqa: BLE001
         job["status"] = "error"
-        job["error"] = str(e)
+        job["error"] = str(e) or e.__class__.__name__
     job["updated"] = time.time()
 
 
@@ -91,13 +156,15 @@ async def create_job(req: JobIn):
         channel = normalize_channel(req.channel)
     except ValueError as e:
         raise HTTPException(400, str(e))
+    if req.source == "account":
+        check_admin(req.admin_password)
     if len(JOBS) >= MAX_JOBS:  # drop the oldest finished jobs
         for jid in sorted(JOBS, key=lambda j: JOBS[j]["updated"])[: len(JOBS) - MAX_JOBS + 1]:
             if JOBS[jid]["status"] in ("done", "error", "cancelled"):
                 JOBS.pop(jid)
     jid = uuid.uuid4().hex[:12]
     job = {
-        "id": jid, "channel": channel, "lang": req.lang, "status": "fetching", "engine": "",
+        "id": jid, "channel": channel, "lang": req.lang, "status": "fetching", "engine": "", "source": "",
         "info": {}, "posts": [], "warnings": [], "error": "", "cancel": False,
         "created": time.time(), "updated": time.time(),
     }
@@ -123,6 +190,75 @@ async def cancel_job(jid: str):
     if not job:
         raise HTTPException(404)
     job["cancel"] = True
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- media (account mode)
+@app.get("/api/media/{chat}/{mid}")
+async def media(chat: str, mid: int):
+    # only serve images of chats that someone already translated with the account
+    if not any(j["channel"] == chat and j.get("source") == "account" for j in JOBS.values()):
+        raise HTTPException(404)
+    try:
+        data = await ACCOUNT.media(normalize_channel(chat), mid)
+    except Exception:  # noqa: BLE001
+        data = None
+    if not data:
+        raise HTTPException(404)
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+
+# ---------------------------------------------------------------- telegram login
+class CodeIn(BaseModel):
+    api_id: int
+    api_hash: str
+    phone: str
+
+
+class SignIn(BaseModel):
+    code: str = ""
+    password: str = ""  # Telegram two-step password
+
+
+@app.get("/api/tg/status")
+async def tg_status():
+    return {"admin_set": bool(ADMIN_PASSWORD), "ready": ACCOUNT.ready, "me": ACCOUNT.me}
+
+
+@app.post("/api/tg/check")
+async def tg_check(x_admin: str | None = Header(None)):
+    check_admin(x_admin)
+    return {"ok": True}
+
+
+@app.post("/api/tg/send_code")
+async def tg_send_code(body: CodeIn, x_admin: str | None = Header(None)):
+    check_admin(x_admin)
+    try:
+        await ACCOUNT.send_code(body.api_id, body.api_hash.strip(), body.phone.strip())
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"تعذر إرسال الكود: {e}")
+    return {"ok": True}
+
+
+@app.post("/api/tg/sign_in")
+async def tg_sign_in(body: SignIn, x_admin: str | None = Header(None)):
+    check_admin(x_admin)
+    try:
+        packed = await ACCOUNT.sign_in(body.code, body.password)
+    except RuntimeError as e:
+        if str(e) == "NEED_2FA":
+            return {"need_2fa": True}
+        raise HTTPException(400, str(e))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"فشل تسجيل الدخول: {e}")
+    return {"ok": True, "me": ACCOUNT.me, "session": packed}
+
+
+@app.post("/api/tg/logout")
+async def tg_logout(x_admin: str | None = Header(None)):
+    check_admin(x_admin)
+    await ACCOUNT.logout()
     return {"ok": True}
 
 
