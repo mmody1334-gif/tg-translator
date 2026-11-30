@@ -235,10 +235,20 @@ async def tg_check(x_admin: str | None = Header(None)):
 async def tg_send_code(body: CodeIn, x_admin: str | None = Header(None)):
     check_admin(x_admin)
     try:
-        await ACCOUNT.send_code(body.api_id, body.api_hash.strip(), body.phone.strip())
+        info = await ACCOUNT.send_code(body.api_id, body.api_hash.strip(), body.phone.strip())
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, f"تعذر إرسال الكود: {e}")
-    return {"ok": True}
+    return {"ok": True} | info
+
+
+@app.post("/api/tg/resend")
+async def tg_resend(x_admin: str | None = Header(None)):
+    check_admin(x_admin)
+    try:
+        info = await ACCOUNT.resend()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"تعذر إعادة الإرسال: {e}")
+    return {"ok": True} | info
 
 
 @app.post("/api/tg/sign_in")
