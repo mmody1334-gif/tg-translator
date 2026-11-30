@@ -194,7 +194,8 @@ async def translate_texts_cached(engine, texts: list[str], target: str) -> list[
     return [r or "" for r in result]
 
 
-async def read_images_cached(gemini: Gemini, client: httpx.AsyncClient, urls: list[str], target: str) -> list[dict]:
+async def read_images_cached(gemini: Gemini, fetch, urls: list[str], target: str) -> list[dict]:
+    """fetch: async callable(url) -> bytes"""
     result: list[dict | None] = []
     todo: list[int] = []
     for i, u in enumerate(urls):
@@ -207,9 +208,10 @@ async def read_images_cached(gemini: Gemini, client: httpx.AsyncClient, urls: li
         blobs, ok = [], []
         for i in idx:
             try:
-                r = await client.get(urls[i], timeout=60)
-                r.raise_for_status()
-                blobs.append(r.content)
+                data = await fetch(urls[i])
+                if not data:
+                    raise ValueError
+                blobs.append(data)
                 ok.append(i)
             except Exception:
                 result[i] = {"text": "", "tr": "", "error": "تعذر تحميل الصورة"}
