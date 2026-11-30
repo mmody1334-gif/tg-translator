@@ -316,6 +316,39 @@ async def export_raw(channel: str, from_ts: str = "", after_id: int = 0, limit: 
     return {"channel": name, "title": title, "count": len(out), "messages": out[:limit]}
 
 
+@app.get("/api/export2")
+async def export_raw2(channel: str, from_ts: str = "", to_ts: str = "", search: str = "", limit: int = 3000,
+                      x_admin: str | None = Header(None)):
+    """Fast raw export: optional time window and server-side search; oldest first (admin only)."""
+    check_admin(x_admin)
+    if not ACCOUNT.ready or not ACCOUNT.client:
+        raise HTTPException(400, "حساب تيليجرام غير مربوط.")
+    try:
+        name = normalize_channel(channel)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    from telethon import utils as tl_utils
+
+    def parse(v):
+        d = datetime.fromisoformat(v)
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+    start = parse(from_ts) if from_ts else None
+    kw = {"offset_date": parse(to_ts)} if to_ts else {}
+    entity = await ACCOUNT.client.get_entity(name)
+    out = []
+    async for m in ACCOUNT.client.iter_messages(entity, search=search or None, limit=limit, **kw):
+        if start and m.date < start:
+            break
+        if m.action:
+            continue
+        s = m.sender
+        out.append({"id": m.id, "date": m.date.isoformat(), "author": tl_utils.get_display_name(s) if s else "",
+                    "text": m.message or "", "media": bool(m.media), "url": f"https://t.me/{name}/{m.id}"})
+    out.reverse()
+    return {"channel": name, "count": len(out), "messages": out}
+
+
 @app.get("/api/config")
 async def config():
     return {"server_has_gemini_key": bool(os.getenv("GEMINI_API_KEY")), "langs": LANGS}
