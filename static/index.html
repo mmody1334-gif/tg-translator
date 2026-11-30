@@ -65,6 +65,8 @@
   .img .ocr{padding:8px 10px;font-size:13.5px;white-space:pre-wrap;unicode-bidi:plaintext}
   .img .ocr b{color:var(--accent);font-size:12px;display:block}
   .tag{display:inline-block;font-size:11px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:0 6px;margin-inline-start:4px}
+  .tgbox{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.12)}
+  .author{color:var(--accent);font-size:13px;font-weight:500}
   .empty{text-align:center;color:var(--muted);padding:30px 0}
   #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;place-items:center;z-index:9;cursor:zoom-out}
   #lightbox img{max-width:96vw;max-height:94vh}
@@ -128,6 +130,48 @@
               <option value="google">Google Translate — أسرع، بدون مفتاح</option>
             </select>
           </div>
+          <div>
+            <label for="source">مصدر القراءة</label>
+            <select id="source">
+              <option value="auto">تلقائي (الصفحة العامة، وإذا ما نفعت حسابي)</option>
+              <option value="web">الصفحة العامة فقط</option>
+              <option value="account">حساب تيليجرام فقط</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="tgbox">
+          <b>👤 حساب تيليجرام</b> <span id="tgstate" class="hint"></span>
+          <div class="hint">للمجموعات والقنوات اللي قافلة المعاينة العامة. يفضل حساب ثاني مو رقمك الأساسي.</div>
+          <label for="adminpw" style="margin-top:8px">كلمة مرور المدير (ADMIN_PASSWORD)</label>
+          <input id="adminpw" type="password" dir="ltr" autocomplete="off">
+
+          <div id="tglogin" style="display:none">
+            <div class="hint">خذ api_id و api_hash من <a href="https://my.telegram.org/apps" target="_blank">my.telegram.org</a> ← API development tools.</div>
+            <div class="row">
+              <div><label>api_id</label><input id="apiid" type="text" dir="ltr" inputmode="numeric"></div>
+              <div><label>api_hash</label><input id="apihash" type="text" dir="ltr"></div>
+            </div>
+            <div class="row">
+              <div><label>رقم الجوال بالمفتاح الدولي</label><input id="phone" type="text" dir="ltr" placeholder="+968..."></div>
+            </div>
+            <div class="row"><button class="btn ghost" id="sendcode">إرسال الكود</button></div>
+            <div id="codebox" style="display:none">
+              <div class="row">
+                <div><label>الكود اللي وصلك في تيليجرام</label><input id="code" type="text" dir="ltr" inputmode="numeric"></div>
+                <div id="twofabox" style="display:none"><label>كلمة مرور التحقق بخطوتين</label><input id="twofa" type="password" dir="ltr"></div>
+              </div>
+              <div class="row"><button class="btn ghost" id="signin">تسجيل الدخول</button></div>
+            </div>
+          </div>
+
+          <div id="sessbox" style="display:none">
+            <div class="hint" style="color:var(--warn)">⚠️ عشان ما يضيع الدخول لما يعيد Render التشغيل: انسخ هذا وحطه في Render ← Environment باسم <b>TG_SESSION</b>. لا تعطيه لأحد.</div>
+            <textarea id="sess" readonly dir="ltr" rows="3" style="width:100%;margin-top:6px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px;font-size:12px"></textarea>
+            <div class="row"><button class="btn ghost" id="copysess">نسخ</button></div>
+          </div>
+          <div class="row" id="logoutrow" style="display:none"><button class="btn ghost" id="tglogout">تسجيل خروج الحساب</button></div>
+          <div id="tgmsg" class="hint"></div>
         </div>
       </div>
     </details>
@@ -194,7 +238,8 @@ $("#go").onclick = async () => {
   try{
     const r = await fetch("/api/jobs", {method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({channel, lang, ocr: $("#ocr").checked, max_posts: +$("#max").value, since: $("#since").value || null,
-                            gemini_key: key, text_engine: $("#engine").value})});
+                            gemini_key: key, text_engine: $("#engine").value,
+                            source: $("#source").value, admin_password: $("#adminpw").value})});
     const d = await r.json();
     if (!r.ok) throw new Error(d.detail || "خطأ");
     jobId = d.id; poll();
@@ -212,7 +257,7 @@ async function poll(){
     if (d.posts.length){ posts.push(...d.posts); render(); }
     if (d.info && d.info.title && !info.title){ info = d.info; showChannel(); }
     $("#warns").textContent = (d.warnings||[]).join(" • ");
-    const engine = d.engine ? ` (${d.engine === "gemini" ? "Gemini" : "Google"})` : "";
+    const engine = d.engine ? ` (${d.engine === "gemini" ? "Gemini" : "Google"}${d.source === "account" ? " · عبر حسابك" : ""})` : "";
     if (d.status === "done"){ setStatus(`✅ تمت ترجمة ${posts.length} منشور${engine}`, true); return; }
     if (d.status === "cancelled"){ setStatus(`⏹️ توقفت — تمت ترجمة ${posts.length} منشور`, true); return; }
     if (d.status === "error"){ setStatus(`❌ ${d.error}` + (posts.length ? ` — تمت ترجمة ${posts.length} قبل الخطأ` : ""), true, true); return; }
@@ -249,6 +294,7 @@ function postHTML(p){
   const tags = (p.has_video ? '<span class="tag">🎬 فيديو</span>' : "") + (p.has_file ? '<span class="tag">📎 ملف</span>' : "");
   return `<div class="post">
     <div class="meta"><span>${esc(fmtDate(p.date))}${tags}</span><a href="${esc(p.url)}" target="_blank">#${p.id} ↗</a></div>
+    ${p.author ? `<div class="author">${esc(p.author)}</div>` : ""}
     ${p.text ? `<div class="tr">${linkify(p.text_tr || p.text)}</div>${p.text_tr && p.text_tr !== p.text ? `<div class="orig">${esc(p.text)}</div>` : ""}` : ""}
     ${imgs ? `<div class="imgs">${imgs}</div>` : ""}
   </div>`;
@@ -292,6 +338,44 @@ $("#exp").onchange = () => {
     blob = new Blob([`<!DOCTYPE html><html lang="${lang}" dir="${lang==='ar'?'rtl':'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(info.title||name)}</title><style>${css}</style></head><body><div class="wrap"><div class="chan">${$("#chan").innerHTML}</div>${list.map(postHTML).join("")}</div></body></html>`], {type:"text/html"});
   }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${name}.${t}`; a.click();
+};
+
+// ---------------- telegram account
+try { $("#adminpw").value = localStorage.getItem("admin_pw") || ""; } catch(e){}
+$("#adminpw").onchange = () => { try { localStorage.setItem("admin_pw", $("#adminpw").value); } catch(e){} };
+const tgmsg = (t, bad) => { $("#tgmsg").innerHTML = `<span class="${bad?'err':''}">${esc(t)}</span>`; };
+async function tgapi(path, body){
+  const r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json", "X-Admin": $("#adminpw").value}, body: JSON.stringify(body||{})});
+  const d = await r.json().catch(()=>({}));
+  if (!r.ok) throw new Error(d.detail || "خطأ");
+  return d;
+}
+async function tgRefresh(){
+  const d = await fetch("/api/tg/status").then(r=>r.json());
+  $("#tgstate").textContent = d.ready ? `✓ مربوط: ${d.me}` : (d.admin_set ? "غير مربوط" : "— أضف ADMIN_PASSWORD في Render أولًا");
+  $("#tglogin").style.display = (!d.ready && d.admin_set) ? "" : "none";
+  $("#logoutrow").style.display = d.ready ? "" : "none";
+}
+tgRefresh();
+$("#sendcode").onclick = async () => {
+  try{
+    await tgapi("/api/tg/send_code", {api_id: +$("#apiid").value.trim(), api_hash: $("#apihash").value.trim(), phone: $("#phone").value.trim()});
+    $("#codebox").style.display = ""; tgmsg("✓ أُرسل الكود إلى تطبيق تيليجرام عندك.");
+    try { localStorage.setItem("admin_pw", $("#adminpw").value); } catch(e){}
+  }catch(e){ tgmsg("❌ " + e.message, true); }
+};
+$("#signin").onclick = async () => {
+  try{
+    const d = await tgapi("/api/tg/sign_in", {code: $("#code").value.trim(), password: $("#twofa").value});
+    if (d.need_2fa){ $("#twofabox").style.display = ""; tgmsg("حسابك عليه تحقق بخطوتين — اكتب كلمة المرور واضغط تسجيل الدخول."); return; }
+    $("#sess").value = d.session; $("#sessbox").style.display = ""; $("#codebox").style.display = "none";
+    tgmsg("✓ تم ربط الحساب: " + d.me); tgRefresh();
+  }catch(e){ tgmsg("❌ " + e.message, true); }
+};
+$("#copysess").onclick = () => { $("#sess").select(); navigator.clipboard?.writeText($("#sess").value); tgmsg("✓ تم النسخ"); };
+$("#tglogout").onclick = async () => {
+  try{ await tgapi("/api/tg/logout"); tgmsg("تم تسجيل الخروج. احذف TG_SESSION من Render كمان."); tgRefresh(); }
+  catch(e){ tgmsg("❌ " + e.message, true); }
 };
 
 $("#channel").addEventListener("keydown", e => { if (e.key === "Enter") $("#go").click(); });
