@@ -146,6 +146,7 @@ class Gemini:
         if not self.models:
             self.models = list(await self._candidates())
         attempt = 0
+        last_net = ""
         while attempt < 6:
             async with self._lock:  # respect free-tier rate limit
                 wait = self._last + GEMINI_MIN_INTERVAL - time.monotonic()
@@ -153,10 +154,16 @@ class Gemini:
                     await asyncio.sleep(wait)
                 self._last = time.monotonic()
             model = self.models[0]
-            r = await self.client.post(
-                f"{GEMINI_BASE}/models/{model}:generateContent",
-                headers=self.headers, json=body, timeout=120,
-            )
+            try:
+                r = await self.client.post(
+                    f"{GEMINI_BASE}/models/{model}:generateContent",
+                    headers=self.headers, json=body, timeout=180,
+                )
+            except httpx.TransportError as e:  # timeouts / dropped connections: retry, then say what happened
+                attempt += 1
+                last_net = f"{type(e).__name__} {e}".strip()
+                await asyncio.sleep(min(30, 5 * attempt))
+                continue
             if r.status_code == 404:  # model retired / not available for this key: try the next one
                 self.models.pop(0)
                 if not self.models:
@@ -179,6 +186,8 @@ class Gemini:
                 return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
             except (KeyError, IndexError):
                 return "[]"  # blocked / empty response
+        if last_net:
+            raise RuntimeError("تعذر الاتصال بـ Gemini: " + last_net)
         raise RuntimeError("Gemini مشغول أو تجاوزت الحد اليومي المجاني. جرّب لاحقًا.")
 
     async def translate_texts(self, texts: list[str], target: str) -> list[str]:
