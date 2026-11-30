@@ -18,8 +18,10 @@ import time
 import httpx
 
 LANGS = {"ar": "Arabic", "en": "English"}
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "auto")  # "auto" = newest available Flash model
+GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
+_MODEL_RE = re.compile(r"^models/gemini-(\d+(?:\.\d+)?)-flash(-lite)?$")
+_model_cache: dict[str, list[str]] = {}
 # free tier is ~10 requests/minute for flash models; stay under it by default
 GEMINI_MIN_INTERVAL = float(os.getenv("GEMINI_MIN_INTERVAL", "6.5"))
 TEXT_BATCH = int(os.getenv("TEXT_BATCH", "15"))
@@ -111,32 +113,67 @@ class Gemini:
     def __init__(self, client: httpx.AsyncClient, api_key: str):
         self.client = client
         self.key = api_key
+        self.headers = {"x-goog-api-key": api_key}  # key in header, never in URLs or error messages
         self._last = 0.0
         self._lock = asyncio.Lock()
+        self.models: list[str] = []
+
+    async def _candidates(self) -> list[str]:
+        """Best Flash models this key can use, newest first (non-lite before lite)."""
+        if GEMINI_MODEL != "auto":
+            return [GEMINI_MODEL]
+        ck = hashlib.sha256(self.key.encode()).hexdigest()
+        if ck in _model_cache:
+            return _model_cache[ck]
+        r = await self.client.get(f"{GEMINI_BASE}/models", params={"pageSize": 1000}, headers=self.headers)
+        if r.status_code in (400, 401, 403):
+            raise RuntimeError(f"مفتاح Gemini غير صالح أو غير مفعّل (HTTP {r.status_code}).")
+        r.raise_for_status()
+        found = []
+        for m in r.json().get("models", []):
+            mm = _MODEL_RE.match(m.get("name", ""))
+            if mm and "generateContent" in m.get("supportedGenerationMethods", []):
+                found.append((bool(mm.group(2)), -float(mm.group(1)), m["name"].split("/", 1)[1]))
+        found.sort()
+        _model_cache[ck] = [n for _, _, n in found] or ["gemini-flash-latest"]
+        return _model_cache[ck]
 
     async def _call(self, parts: list[dict]) -> str:
         body = {
             "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
         }
-        for attempt in range(6):
+        if not self.models:
+            self.models = list(await self._candidates())
+        attempt = 0
+        while attempt < 6:
             async with self._lock:  # respect free-tier rate limit
                 wait = self._last + GEMINI_MIN_INTERVAL - time.monotonic()
                 if wait > 0:
                     await asyncio.sleep(wait)
                 self._last = time.monotonic()
+            model = self.models[0]
             r = await self.client.post(
-                GEMINI_URL.format(model=GEMINI_MODEL),
-                params={"key": self.key},
-                json=body,
-                timeout=120,
+                f"{GEMINI_BASE}/models/{model}:generateContent",
+                headers=self.headers, json=body, timeout=120,
             )
+            if r.status_code == 404:  # model retired / not available for this key: try the next one
+                self.models.pop(0)
+                if not self.models:
+                    raise RuntimeError("ما فيه موديل Gemini Flash متاح لهذا المفتاح.")
+                continue
             if r.status_code in (429, 500, 502, 503, 504):
-                await asyncio.sleep(min(60, 8 * (attempt + 1)))
+                attempt += 1
+                await asyncio.sleep(min(60, 8 * attempt))
                 continue
             if r.status_code in (400, 401, 403):
-                raise RuntimeError("مفتاح Gemini غير صالح أو غير مفعّل: " + r.text[:200])
-            r.raise_for_status()
+                try:
+                    msg = r.json()["error"]["message"][:200]
+                except Exception:
+                    msg = f"HTTP {r.status_code}"
+                raise RuntimeError("مفتاح Gemini غير صالح أو غير مفعّل: " + msg)
+            if r.status_code >= 400:
+                raise RuntimeError(f"خطأ من Gemini (HTTP {r.status_code})")
             data = r.json()
             try:
                 return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
