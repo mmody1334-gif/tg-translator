@@ -18,6 +18,8 @@ from typing import AsyncIterator
 
 from telethon import TelegramClient, utils
 from telethon.errors import SessionPasswordNeededError
+from telethon.tl.functions.auth import ResendCodeRequest
+from telethon.tl import types as tlt
 from telethon.sessions import StringSession
 from telethon.tl.types import Channel, MessageMediaDocument, MessageMediaPhoto
 
@@ -71,7 +73,7 @@ class Account:
         return self.client is not None
 
     # ------------------------------------------------------------ login
-    async def send_code(self, api_id: int, api_hash: str, phone: str) -> None:
+    async def send_code(self, api_id: int, api_hash: str, phone: str) -> dict:
         if self._pending.get("client"):
             await self._pending["client"].disconnect()
         client = TelegramClient(StringSession(), api_id, api_hash, **CONN)
@@ -83,6 +85,15 @@ class Account:
             raise RuntimeError("ما قدر السيرفر يتصل بتيليجرام. جرّب مرة ثانية.")
         self._pending = {"client": client, "phone": phone, "hash": sent.phone_code_hash,
                          "api_id": api_id, "api_hash": api_hash}
+        return describe_sent(sent)
+
+    async def resend(self) -> dict:
+        p = self._pending
+        if not p:
+            raise RuntimeError("اطلب الكود أولًا.")
+        sent = await p["client"](ResendCodeRequest(p["phone"], p["hash"]))
+        p["hash"] = sent.phone_code_hash
+        return describe_sent(sent)
 
     async def sign_in(self, code: str, password: str = "") -> str:
         p = self._pending
@@ -191,6 +202,35 @@ class Account:
         if data:
             f.write_bytes(data)
         return data
+
+
+def _where(t) -> str:
+    if t is None:
+        return ""
+    if isinstance(t, tlt.auth.CodeTypeSms):
+        return "رسالة SMS"
+    if isinstance(t, (tlt.auth.CodeTypeCall, tlt.auth.CodeTypeFlashCall, tlt.auth.CodeTypeMissedCall)):
+        return "مكالمة"
+    if isinstance(t, tlt.auth.CodeTypeFragmentSms):
+        return "Fragment"
+    if isinstance(t, tlt.auth.SentCodeTypeApp):
+        return "في تطبيق تيليجرام: محادثة «Telegram» الموثقة (على أي جهاز مسجل فيه حسابك)"
+    if isinstance(t, (tlt.auth.SentCodeTypeSms, tlt.auth.SentCodeTypeFirebaseSms)):
+        return "رسالة SMS على رقمك"
+    if isinstance(t, tlt.auth.SentCodeTypeEmailCode):
+        return f"على إيميلك ({getattr(t, 'email_pattern', '')})"
+    if isinstance(t, tlt.auth.SentCodeTypeSetUpEmailRequired):
+        return "تيليجرام يطلب ربط إيميل بالحساب أولًا — اربط إيميل من إعدادات تيليجرام ← الخصوصية والأمان ← إيميل الدخول، ثم أعد المحاولة"
+    if isinstance(t, tlt.auth.SentCodeTypeFragmentSms):
+        return "عبر Fragment (رقم مجهول)"
+    if isinstance(t, (tlt.auth.SentCodeTypeCall, tlt.auth.SentCodeTypeFlashCall, tlt.auth.SentCodeTypeMissedCall)):
+        return "مكالمة على رقمك — الكود هو آخر أرقام الرقم المتصل أو يُقال في المكالمة"
+    return t.__class__.__name__
+
+
+def describe_sent(sent) -> dict:
+    return {"where": _where(sent.type), "next": _where(getattr(sent, "next_type", None)),
+            "timeout": getattr(sent, "timeout", None)}
 
 
 ACCOUNT = Account()
