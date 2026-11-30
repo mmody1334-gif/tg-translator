@@ -38,7 +38,7 @@ uvicorn app.main:app --reload
 | `ADMIN_PASSWORD` | — | يحمي ربط/استخدام حساب تيليجرام |
 | `TG_SESSION` | — | جلسة حساب تيليجرام (تطلع لك بعد تسجيل الدخول) |
 | `GEMINI_API_KEY` | — | مفتاح مجاني من aistudio.google.com/apikey |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | غيّره لموديل أحدث لو حبيت |
+| `GEMINI_MODEL` | `auto` | يختار أحدث موديل Flash متاح تلقائيًا (أو اكتب اسم موديل معيّن) |
 | `GEMINI_MIN_INTERVAL` | `6.5` | ثواني بين طلبات Gemini (حدود الخطة المجانية) |
 | `TEXT_BATCH` / `IMAGE_BATCH` | `15` / `4` | كم منشور/صورة في الطلب الواحد |
 
