@@ -112,20 +112,33 @@ async def run_job(job: dict, req: JobIn) -> None:
             job["status"] = "translating"
 
             with_text = [p for p in posts if p.text]
-            trs = await translate_texts_cached(text_engine, [p.text for p in with_text], req.lang)
+            try:
+                trs = await translate_texts_cached(text_engine, [p.text for p in with_text], req.lang)
+            except Exception as e:  # noqa: BLE001
+                if text_engine.name != "gemini":
+                    raise
+                job["warnings"].append(f"Gemini فشل في ترجمة النص ({e}) — تحوّلت إلى Google Translate.")
+                text_engine = GoogleFree(client)
+                job["engine"] = text_engine.name
+                trs = await translate_texts_cached(text_engine, [p.text for p in with_text], req.lang)
             for p, t in zip(with_text, trs):
                 p.text_tr = t
 
-            if req.ocr and gemini:
-                urls = [u for p in posts for u in p.images]
-                if urls:
-                    fetch = account_fetch if job["source"] == "account" else web_fetch
+            urls = [u for p in posts for u in p.images] if (req.ocr and gemini) else []
+            res = None
+            if urls:
+                fetch = account_fetch if job["source"] == "account" else web_fetch
+                try:
                     res = await read_images_cached(gemini, fetch, urls, req.lang)
-                    k = 0
-                    for p in posts:
-                        for u in p.images:
-                            p.images_tr.append({"url": u, "text": res[k]["text"], "text_tr": res[k]["tr"]})
-                            k += 1
+                except Exception as e:  # noqa: BLE001
+                    job["warnings"].append(f"توقفت قراءة الصور: {e}")
+                    gemini = None
+            if res:
+                k = 0
+                for p in posts:
+                    for u in p.images:
+                        p.images_tr.append({"url": u, "text": res[k]["text"], "text_tr": res[k]["tr"]})
+                        k += 1
             for p in posts:
                 if not p.images_tr:
                     p.images_tr = [{"url": u, "text": "", "text_tr": ""} for u in p.images]
