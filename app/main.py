@@ -117,7 +117,7 @@ async def run_job(job: dict, req: JobIn) -> None:
             except Exception as e:  # noqa: BLE001
                 if text_engine.name != "gemini":
                     raise
-                job["warnings"].append(f"Gemini فشل في ترجمة النص ({e}) — تحوّلت إلى Google Translate.")
+                job["warnings"].append(f"Gemini فشل في ترجمة النص ({type(e).__name__}: {e}) — تحوّلت إلى Google Translate.")
                 text_engine = GoogleFree(client)
                 job["engine"] = text_engine.name
                 trs = await translate_texts_cached(text_engine, [p.text for p in with_text], req.lang)
