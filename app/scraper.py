@@ -33,12 +33,17 @@ class Post:
     images: list[str] = field(default_factory=list)
     has_video: bool = False
     has_file: bool = False
+    author: str = ""
     # filled by the translator
     text_tr: str = ""
     images_tr: list[dict] = field(default_factory=list)  # [{url, text, text_tr}]
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+class NoPreview(ValueError):
+    """The public web preview is not available (group, private, or preview disabled)."""
 
 
 @dataclass
@@ -149,11 +154,11 @@ async def iter_channel(
             r = await client.get(url)
             if r.status_code != 200 or "/s/" not in str(r.url):
                 if before is None:
-                    raise ValueError("القناة غير موجودة أو خاصة أو المعاينة العامة مقفولة.")
+                    raise NoPreview(_why_no_preview(r.text))
                 break
             info, posts = parse_page(r.text, username)
             if before is None and not posts and not info.title:
-                raise ValueError("القناة غير موجودة أو خاصة أو المعاينة العامة مقفولة.")
+                raise NoPreview(_why_no_preview(r.text))
             posts = [p for p in posts if before is None or p.id < before]
             if not posts:
                 break
@@ -186,3 +191,11 @@ def _post_day(p: Post) -> date:
         return datetime.fromisoformat(p.date).date()
     except ValueError:
         return date.max
+
+
+def _why_no_preview(html: str) -> str:
+    if re.search(r"tgme_page_extra[^>]*>[^<]*\b(members|member)\b", html):
+        return "group"
+    if "tgme_page_title" in html:
+        return "no_preview"
+    return "not_found"
